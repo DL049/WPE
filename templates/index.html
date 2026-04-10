@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Worship Projection - Optimized</title>
+    <style>
+                /* Style for the Song Title Page */
+        .title-page {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .song-main-title {
+            font-size: 10vw;
+            color: #ffffff; /* Accent color for the title */
+            font-weight: 900;
+            margin-bottom: 20px;
+        }
+
+        .song-subtitle {
+            font-size: 2vw;
+            color: #bbb;
+        }
+        /* 1. Global Reset & Performance */
+        * {
+            box-sizing: border-box;
+            cursor: none; /* Hide cursor for presentation */
+        }
+
+        body, html {
+            background: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), 
+                    url("{{ url_for('static', filename='images/' + background) }}") 
+                    no-repeat center center fixed;
+            background-size: cover;
+            color: #FFFFFF;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            /* High-legibility Chinese font stack */
+            font-family: "Microsoft JhengHei", "PingFang TC", "Heiti TC", "Noto Sans CJK TC", sans-serif;
+        }
+
+        /* 2. Optimized Slide Container */
+        #slide-view {
+            display: flex;
+            flex-direction: column;
+            justify-content: center; /* Vertical Center */
+            align-items: center;    /* Horizontal Center */
+            height: 100vh;
+            width: 100vw;
+            padding: 0 8%; /* Safe zone margins */
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        #content {
+            width: 100%;
+            text-align: center;
+        }
+
+        /* 3. Text Optimization */
+        .line {
+            /* vw scales with screen width, ensuring text fills the projector */
+            font-size: 5vw; 
+            font-weight: 700;
+            margin: 0.25em 0;
+            line-height: 1.1;
+            /* High-contrast shadow to handle bright rooms/glare */
+            text-shadow: 0px 0px 12px rgba(0, 0, 0, 1), 
+                         2px 2px 4px rgba(0, 0, 0, 0.8);
+            white-space: nowrap; /* Prevents awkward line breaks */
+        }
+
+        /* 4. Subtle Operator Overlay (only shows on mouse move) */
+        #ui-layer {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(40, 40, 40, 0.7);
+            padding: 10px 15px;
+            border-radius: 10px;
+            font-family: sans-serif;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.5s;
+            pointer-events: none;
+            border: 1px solid #444;
+        }
+
+        body:hover #ui-layer {
+            opacity: 1;
+            cursor: auto;
+            pointer-events: auto;
+        }
+
+        .status { color: #00E676; margin-bottom: 5px; font-weight: bold; }
+        .hint { color: #bbb; font-size: 11px; }
+    </style>
+</head>
+<body>
+
+    <div id="slide-view">
+        <div id="content"></div>
+    </div>
+
+    <div id="ui-layer">
+        <div class="status" id="slide-info">LOADING...</div>
+        <div class="hint"><b>Arrows</b>: Prev/Next | <b>F</b>: Fullscreen | <b>B</b>: Blank</div>
+    </div>
+
+    <script>
+        // 1. Data Setup
+    const songDataList = {{ songs|tojson | safe }};
+    let masterSlides = [];
+
+    // 2. Build the Master Deck (Adding a Title Page for each song)
+    // 2. Build the Master Deck (Adding local counters for each song)
+songDataList.forEach(song => {
+    // Calculate total slides for THIS song: 1 (title) + number of sections in structure
+    const totalSlidesInSong = 1 + song.structure.length;
+    let localIdx = 1; // Start counting from 1
+
+    // Add the Title Slide
+    masterSlides.push({
+        type: 'title',
+        title: song.name,
+        subtitle: song.artist || "",
+        localIdx: localIdx++, 
+        totalInSong: totalSlidesInSong
+    });
+
+    // Add the Lyric Slides
+    song.structure.forEach(sectionKey => {
+        masterSlides.push({
+            type: 'lyric',
+            title: song.name,
+            section: sectionKey,
+            lines: song.lyrics[sectionKey],
+            localIdx: localIdx++, // Increment for lyrics
+            totalInSong: totalSlidesInSong
+        });
+    });
+});
+    let currentIdx = 0;
+    let isBlank = false;
+
+    const contentDiv = document.getElementById('content');
+    const viewDiv = document.getElementById('slide-view');
+    const infoDiv = document.getElementById('slide-info');
+
+    // 3. Rendering Logic
+function render() {
+    if (isBlank) {
+        viewDiv.style.opacity = "0";
+        infoDiv.innerText = "SCREEN BLANKED";
+        return;
+    }
+
+    const currentSlide = masterSlides[currentIdx];
+    viewDiv.style.opacity = "1";
+    
+    // Prepare the paging string: "Slide 1/6"
+    const paging = `${currentSlide.localIdx}/${currentSlide.totalInSong}`;
+
+    if (currentSlide.type === 'title') {
+        contentDiv.innerHTML = `
+            <div class="title-page">
+                <div class="song-main-title">${currentSlide.title}</div>
+                <div class="song-subtitle">${currentSlide.subtitle}</div>
+            </div>
+        `;
+        // Show paging even on title if desired, or just "NEXT"
+        infoDiv.innerText = `NEXT: ${currentSlide.title} (${paging})`;
+    } else {
+        contentDiv.innerHTML = currentSlide.lines.map(line => `<div class="line">${line}</div>`).join('');
+        
+        // Displays: Song Name - VERSE (3/6)
+        infoDiv.innerText = `${currentSlide.title} - ${currentSlide.section.toUpperCase()} (${paging})`;
+        
+        // Font-Size Auto-Optimization
+        // Font-Size Auto-Optimization (Uniform size for all lines)
+        const lineElements = document.querySelectorAll('.line');
+        if (lineElements.length > 0) {
+            let fontSize = 5.8; // Starting max font size
+            let isTooWide = true;
+
+            // Reset all lines to starting size for measurement
+            lineElements.forEach(el => el.style.fontSize = fontSize + "vw");
+
+            // Loop to find the perfect uniform size
+            while (isTooWide && fontSize > 1.5) {
+                isTooWide = false;
+                for (let el of lineElements) {
+                    // If any single line overflows 90% of width, we shrink everything
+                    if (el.scrollWidth > window.innerWidth * 0.9) {
+                        isTooWide = true;
+                        break;
+                    }
+                }
+
+                if (isTooWide) {
+                    fontSize -= 0.2;
+                    lineElements.forEach(el => el.style.fontSize = fontSize + "vw");
+                }
+            }
+        }
+    }
+}
+
+    // 4. Navigation (Keep your existing next/prev/toggle functions here)
+    function next() {
+        if (currentIdx < masterSlides.length - 1) {
+            currentIdx++;
+            isBlank = false;
+            render();
+        }
+    }
+
+    function prev() {
+        if (currentIdx > 0) {
+            currentIdx--;
+            isBlank = false;
+            render();
+        }
+    }
+
+    function toggleBlank() {
+        isBlank = !isBlank;
+        render();
+    }
+
+    function toggleFullScreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen();
+        } else {
+            document.exitFullscreen();
+        }
+    }
+
+    // 5. Keyboard Listeners
+    document.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === "arrowright" || key === " ") { e.preventDefault(); next(); }
+        if (key === "arrowleft") { e.preventDefault(); prev(); }
+        if (key === "f") toggleFullScreen();
+        if (key === "b") toggleBlank();
+    });
+
+    render();
+    </script>
+</body>
+</html>
