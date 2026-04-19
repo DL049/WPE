@@ -16,7 +16,7 @@ class WorshipPresenter:
         return render_template('index.html', songs=self.songs, background=self.bg_image)
 
     def run(self, **kwargs):
-        self.app.run(**kwargs)
+        self.app.run(**kwargs,host="0.0.0.0")
 
 class WorshipProcessor:
     def __init__(self):
